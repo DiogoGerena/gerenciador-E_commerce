@@ -703,7 +703,8 @@ def create_sales_template():
     comments = {
         "data_venda": (
             "Opcional. Informe data Excel ou ISO 8601. Datas sem fuso são "
-            "interpretadas como UTC; timestamps numéricos devem estar em ms."
+            "interpretadas como UTC; datas com fuso são convertidas para UTC; "
+            "timestamps numéricos devem estar em ms."
         ),
         "sku": (
             "Opcional. A consulta Xano atual não permite busca por SKU; "

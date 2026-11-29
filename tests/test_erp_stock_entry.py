@@ -113,7 +113,7 @@ class StockEntryFormTests(unittest.TestCase):
             )
 
         self.assertEqual(state, "success")
-        self.assertIn("confirmação", message)
+        self.assertEqual(message, "Entrada registrada com sucesso.")
         self.assertEqual(response, self.confirmation)
         create.assert_called_once()
         call = create.call_args
@@ -322,6 +322,8 @@ class StockEntryFormTests(unittest.TestCase):
         ) as create:
             app = self._create_stock_entry_app()
             self._prepare_stock_entry_form(app)
+            app.text_input(key="entrada_estoque_freight").set_value("2.50")
+            app.text_input(key="entrada_estoque_other_costs").set_value("1.75")
             app.form_submit_button(key="entrada_estoque_submit").click().run()
 
             operations = app.session_state[
@@ -340,6 +342,18 @@ class StockEntryFormTests(unittest.TestCase):
 
             app.session_state["entrada_estoque_invoice"] = "NF-ALTERADA"
             app.run()
+            self.assertEqual(app.code[0].value, key)
+            displayed_details = " ".join(
+                element.value for element in app.markdown
+            )
+            self.assertIn("Código do produto (ID)", displayed_details)
+            self.assertIn("14", displayed_details)
+            self.assertIn("Código do fornecedor (ID)", displayed_details)
+            self.assertIn("29", displayed_details)
+            self.assertIn("Frete de entrada", displayed_details)
+            self.assertIn("Outros custos de aquisição", displayed_details)
+            self.assertIn("2.5", displayed_details)
+            self.assertIn("1.75", displayed_details)
             self.assertFalse(
                 any(
                     button.key == "entrada_estoque_submit"

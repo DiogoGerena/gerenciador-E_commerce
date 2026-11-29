@@ -176,7 +176,7 @@ class SupplierScreenTests(unittest.TestCase):
             phone="",
         )
         self.assertTrue(
-            any("cadastrado com confirmação" in item.value for item in app.success)
+            any("cadastrado com sucesso" in item.value for item in app.success)
         )
         self.assertEqual(list_suppliers.call_count, 2)
         self.assertEqual(
@@ -313,7 +313,7 @@ class SupplierScreenTests(unittest.TestCase):
             },
         )
         self.assertTrue(
-            any("Fornecedor atualizado com confirmação" in item.value for item in app.success)
+            any("Fornecedor atualizado com sucesso" in item.value for item in app.success)
         )
         self.assertFalse(app.json)
         supplier_metrics = {metric.label: metric.value for metric in app.metric}
@@ -361,7 +361,7 @@ class SupplierScreenTests(unittest.TestCase):
         self.assertEqual(app.exception, [])
         deactivate.assert_called_once_with("mock-session-token", 29)
         self.assertTrue(
-            any("Fornecedor inativado com confirmação" in item.value for item in app.success)
+            any("Fornecedor inativado com sucesso" in item.value for item in app.success)
         )
         self.assertEqual(len(app.dataframe), 1)
         self.assertIn(
@@ -490,8 +490,12 @@ class SupplierScreenTests(unittest.TestCase):
 
         self.assertEqual(error_app.exception, [])
         self.assertTrue(
-            any("GET /supplier" in item.value for item in error_app.error)
+            any(
+                "Não foi possível carregar os fornecedores" in item.value
+                for item in error_app.error
+            )
         )
+        self.assertFalse(any("GET /supplier" in item.value for item in error_app.error))
         self.assertEqual(len(error_app.dataframe), 0)
 
 

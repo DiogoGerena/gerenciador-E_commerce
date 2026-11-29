@@ -138,7 +138,7 @@ class UserManagementScreenTests(unittest.TestCase):
             [("admin-session",), ("admin-session",)],
         )
         self.assertTrue(
-            any("confirmação do Xano" in item.value for item in app.success)
+            any("cadastrado com sucesso" in item.value for item in app.success)
         )
         self.assertTrue(
             any(

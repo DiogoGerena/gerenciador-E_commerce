@@ -1,8 +1,63 @@
 import html
+import re
 from contextlib import contextmanager
 
 import pandas as pd
 import streamlit as st
+
+
+_DETALHE_TECNICO_MENSAGEM = re.compile(
+    r"\b(?:GET|POST|PUT|PATCH|DELETE)\s+/\S*"
+    r"|\bHTTP(?:Error)?\b"
+    r"|\b(?:endpoint|payload|token|Bearer|API|headers?|parâmetros?)\b"
+    r"|\b[A-Za-z][A-Za-z0-9]*_[A-Za-z0-9_]+\b"
+    r"|\b(?:input|parameter|field)\s*:"
+    r"|\bMissing param\b"
+    r"|https?://"
+    r"|\bTraceback\b"
+    r"|\b(?:ConnectionError|RequestException|Timeout|TypeError|ValueError|RuntimeError)\b"
+    r"|[{}\[\]]",
+    re.IGNORECASE,
+)
+_INICIO_DETALHE_TECNICO = re.compile(
+    r"\s*(?:·\s*)?(?:"
+    r"Requisição\s*:|Exceção\s*:|Etapa\s*:|Mensagem\s*:|"
+    r"HTTP(?:Error)?\s*:?\s*\d*|Missing param\s*:|"
+    r"(?:GET|POST|PUT|PATCH|DELETE)\s+/\S*|https?://"
+    r")",
+    re.IGNORECASE,
+)
+_MENSAGEM_BACKEND = re.compile(
+    r"(?:^|·\s*)Mensagem\s*:\s*(.+)$",
+    re.IGNORECASE,
+)
+
+
+def mensagem_segura_para_usuario(message, fallback):
+    if not isinstance(message, str):
+        return fallback
+    message = message.strip()
+    if not message:
+        return fallback
+    detail_start = _INICIO_DETALHE_TECNICO.search(message)
+    if detail_start:
+        prefix = message[: detail_start.start()].rstrip(" ·;,-")
+        if prefix:
+            message = prefix
+        else:
+            backend_message = _MENSAGEM_BACKEND.search(message)
+            message = (
+                backend_message.group(1).strip()
+                if backend_message
+                else ""
+            )
+    message = re.sub(r"\bXano\b", "sistema", message, flags=re.IGNORECASE)
+    if (
+        len(message) < 16
+        or _DETALHE_TECNICO_MENSAGEM.search(message)
+    ):
+        return fallback
+    return message
 
 
 CSS = """
@@ -1272,6 +1327,12 @@ body:has(.st-key-erp-xano-test) [data-baseweb="popover"] [aria-selected="true"] 
     --cb-yellow-strong: oklch(0.79 0.15 88);
     --cb-yellow-soft: #FFF7D8;
     --cb-yellow-soft: oklch(0.98 0.04 98);
+    --cb-blue: #557B95;
+    --cb-blue-soft: #EDF4F8;
+    --cb-teal: #458B7A;
+    --cb-teal-soft: #EDF6F3;
+    --cb-purple: #7B6A9E;
+    --cb-purple-soft: #F3F0F7;
     --cb-green: #25764D;
     --cb-green: oklch(0.52 0.13 157);
     --cb-red: #B42318;
@@ -1387,6 +1448,8 @@ body:has(.st-key-erp-xano-test) [data-baseweb="popover"] [aria-selected="true"] 
     background: var(--cb-yellow) !important;
     border-color: var(--cb-yellow) !important;
     color: var(--cb-text) !important;
+    box-shadow: inset 4px 0 0 #9B780E, 0 2px 6px rgba(128, 99, 14, 0.12) !important;
+    font-weight: 750 !important;
 }
 
 .stApp:has(.st-key-erp-app-shell) [data-testid="stSidebar"] button[data-testid="stBaseButton-primary"]:hover {
@@ -1506,6 +1569,16 @@ body:has(.st-key-erp-xano-test) [data-baseweb="popover"] [aria-selected="true"] 
     background: var(--cb-surface);
 }
 
+.st-key-erp-page [data-testid="stMultiSelect"] [data-baseweb="tag"] {
+    border: 1px solid #D5E3EB;
+    background: var(--cb-blue-soft);
+    color: #36596F;
+}
+
+.st-key-erp-page [data-testid="stMultiSelect"] [data-baseweb="tag"] span {
+    color: inherit;
+}
+
 .st-key-erp-page [data-testid="stTextInput"] input:focus,
 .st-key-erp-page [data-testid="stNumberInput"] input:focus,
 .st-key-erp-page [data-testid="stTextArea"] textarea:focus,
@@ -1591,6 +1664,26 @@ body:has(.st-key-erp-xano-test) [data-baseweb="popover"] [aria-selected="true"] 
     letter-spacing: -0.04em;
 }
 
+.st-key-erp-page [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:nth-child(4n + 1) [data-testid="stMetric"] {
+    background: linear-gradient(180deg, var(--cb-yellow-soft), var(--cb-surface) 72%);
+    box-shadow: inset 0 3px 0 var(--cb-yellow-strong), 0 2px 7px rgba(32, 32, 24, 0.025);
+}
+
+.st-key-erp-page [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:nth-child(4n + 2) [data-testid="stMetric"] {
+    background: linear-gradient(180deg, var(--cb-blue-soft), var(--cb-surface) 72%);
+    box-shadow: inset 0 3px 0 var(--cb-blue), 0 2px 7px rgba(32, 32, 24, 0.025);
+}
+
+.st-key-erp-page [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:nth-child(4n + 3) [data-testid="stMetric"] {
+    background: linear-gradient(180deg, var(--cb-teal-soft), var(--cb-surface) 72%);
+    box-shadow: inset 0 3px 0 var(--cb-teal), 0 2px 7px rgba(32, 32, 24, 0.025);
+}
+
+.st-key-erp-page [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:nth-child(4n) [data-testid="stMetric"] {
+    background: linear-gradient(180deg, var(--cb-purple-soft), var(--cb-surface) 72%);
+    box-shadow: inset 0 3px 0 var(--cb-purple), 0 2px 7px rgba(32, 32, 24, 0.025);
+}
+
 .st-key-erp-page [data-testid="stDataFrame"] {
     overflow: hidden;
     border: 1px solid var(--cb-border);
@@ -1656,20 +1749,71 @@ body:has(.st-key-erp-xano-test) [data-baseweb="popover"] [aria-selected="true"] 
 }
 
 .st-key-erp-page [data-testid="stAlert"] {
-    border: 1px solid var(--cb-border);
+    border: 1px solid transparent;
     border-radius: var(--cb-radius-md);
+    font-size: 0.96rem;
+    line-height: 1.55;
+    overflow-wrap: anywhere;
+}
+
+.st-key-erp-page [data-testid="stAlert"] [data-testid="stAlertContainer"] {
+    align-items: flex-start;
+    padding: 0.8rem 1rem;
+    border-radius: inherit;
+    background: transparent !important;
+    color: inherit !important;
+}
+
+.st-key-erp-page [data-testid="stAlert"] [data-testid="stMarkdownContainer"] {
+    color: inherit !important;
+}
+
+.st-key-erp-page [data-testid="stAlert"] [data-testid="stMarkdownContainer"] p {
+    margin: 0;
+    line-height: inherit;
+}
+
+.st-key-erp-page [data-testid="stAlert"] svg {
+    color: currentColor !important;
+    fill: currentColor !important;
 }
 
 .st-key-erp-page [data-testid="stAlert"][kind="success"] {
-    border-left: 4px solid var(--cb-green);
+    border-color: #86EFAC;
+    border-left: 4px solid #15803D;
+    background: #F0FDF4;
+    color: #14532D !important;
+}
+
+.st-key-erp-page [data-testid="stAlert"][kind="info"] {
+    border-color: #93C5FD;
+    border-left: 4px solid #2563EB;
+    background: #EFF6FF;
+    color: #1E3A8A !important;
 }
 
 .st-key-erp-page [data-testid="stAlert"][kind="warning"] {
-    border-left: 4px solid #9A6700;
+    border-color: #FCD34D;
+    border-left: 4px solid #B45309;
+    background: #FFFBEB;
+    color: #713F12 !important;
 }
 
 .st-key-erp-page [data-testid="stAlert"][kind="error"] {
-    border-left: 4px solid var(--cb-red);
+    border-color: #FCA5A5;
+    border-left: 4px solid #B91C1C;
+    background: #FEF2F2;
+    color: #7F1D1D !important;
+}
+
+@media (max-width: 760px) {
+    .st-key-erp-page [data-testid="stAlert"] {
+        font-size: 0.93rem;
+    }
+
+    .st-key-erp-page [data-testid="stAlert"] [data-testid="stAlertContainer"] {
+        padding: 0.7rem 0.8rem;
+    }
 }
 
 body:has(.st-key-erp-app-shell) [data-testid="stSelectboxVirtualDropdown"] [aria-selected="true"] {

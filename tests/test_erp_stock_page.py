@@ -59,7 +59,7 @@ class StockPageDataTruthTests(unittest.TestCase):
         self.assertTrue(app.button[0].disabled)
         self.assertTrue(
             any(
-                "A consulta de saldo será executada" in item.value
+                "O saldo será calculado" in item.value
                 for item in app.caption
             )
         )

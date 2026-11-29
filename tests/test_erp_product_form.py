@@ -84,7 +84,8 @@ class ProductFormSubmissionTests(unittest.TestCase):
             )
 
         self.assertEqual(state, "success")
-        self.assertIn("confirmação", message)
+        self.assertEqual(message, "Produto cadastrado com sucesso.")
+        self.assertNotIn("Xano", message)
         create.assert_called_once_with(
             token="session-token",
             name="Produto de teste",
@@ -412,7 +413,7 @@ class ProductFormRenderingTests(unittest.TestCase):
             app.form_submit_button(key="buscar_produtos_submit").click().run()
 
         self.assertEqual(app.exception, [])
-        self.assertTrue(any("Resultados do Xano" in item.value for item in app.caption))
+        self.assertTrue(any("Resultados para" in item.value for item in app.caption))
         self.assertEqual(
             app.session_state["busca_produtos_resultado"]["products"],
             [
@@ -573,7 +574,10 @@ class ProductFormRenderingTests(unittest.TestCase):
             app.form_submit_button(key="buscar_produtos_submit").click().run()
 
         self.assertEqual(app.exception, [])
-        self.assertTrue(any("GET /product" in item.value for item in app.error))
+        self.assertTrue(
+            any("Não foi possível concluir a pesquisa" in item.value for item in app.error)
+        )
+        self.assertFalse(any("GET /product" in item.value for item in app.error))
         self.assertFalse(any("Nenhum produto encontrado" in item.value for item in app.info))
 
     def test_product_detail_edit_and_refresh_use_confirmed_xano_record(self):
@@ -666,7 +670,7 @@ class ProductFormRenderingTests(unittest.TestCase):
             app.dataframe[0].value.to_string(index=False),
         )
         self.assertTrue(
-            any("Produto atualizado com confirmação" in item.value for item in app.success)
+            any("Produto atualizado com sucesso" in item.value for item in app.success)
         )
 
     def test_product_deactivation_requires_confirmation_and_refreshes_list(self):
@@ -723,7 +727,7 @@ class ProductFormRenderingTests(unittest.TestCase):
             app.dataframe[0].value.to_string(index=False).lower(),
         )
         self.assertTrue(
-            any("Produto inativado com confirmação" in item.value for item in app.success)
+            any("Produto inativado com sucesso" in item.value for item in app.success)
         )
 
     def test_product_edit_errors_never_show_success_or_replace_list(self):
@@ -869,9 +873,12 @@ class ProductFormRenderingTests(unittest.TestCase):
             app.button(key="diagnostico_leitura_xano").click().run()
 
         self.assertEqual(app.exception, [])
-        self.assertTrue(any("Requisição: GET /product" in item.value for item in app.error))
-        self.assertTrue(any("HTTP: 400" in item.value for item in app.error))
-        self.assertTrue(any("Mensagem: input:name is required" in item.value for item in app.error))
+        self.assertTrue(
+            any("Não foi possível concluir a consulta" in item.value for item in app.error)
+        )
+        self.assertFalse(any("GET /product" in item.value for item in app.error))
+        self.assertFalse(any("HTTP: 400" in item.value for item in app.error))
+        self.assertFalse(any("input:name is required" in item.value for item in app.error))
         list_categories.assert_called_once_with(token="mock-session-token")
         list_products.assert_called_once_with(
             token="mock-session-token",
@@ -926,7 +933,9 @@ class ProductFormRenderingTests(unittest.TestCase):
             app.button(key="diagnostico_leitura_xano").click().run()
 
         self.assertEqual(app.exception, [])
-        self.assertTrue(any("formato não foi reconhecido" in item.value for item in app.warning))
+        self.assertTrue(
+            any("não foi possível confirmar a consulta" in item.value for item in app.warning)
+        )
         self.assertFalse(any("sensitive product record" in item.value for item in app.success))
 
     def test_products_form_renders_only_persisted_fields_when_categories_are_unavailable(self):
@@ -978,7 +987,7 @@ class ProductFormRenderingTests(unittest.TestCase):
             app.form_submit_button(key="salvar_produto_submit").click().run()
 
         self.assertEqual(app.exception, [])
-        self.assertTrue(any("confirmação" in item.value.lower() for item in app.success))
+        self.assertTrue(any("cadastrado com sucesso" in item.value.lower() for item in app.success))
         self.assertEqual(app.text_input(key="produto_nome").value, "")
         self.assertIsNone(app.selectbox(key="produto_categoria").value)
         create.assert_called_once_with(
@@ -1042,8 +1051,9 @@ class ProductFormRenderingTests(unittest.TestCase):
 
         self.assertEqual(app.exception, [])
         self.assertEqual(app.success, [])
-        self.assertTrue(any("ConnectionError" in item.value for item in app.error))
-        self.assertTrue(any("não foi confirmado" not in item.value.lower() for item in app.error))
+        self.assertTrue(app.error)
+        self.assertFalse(any("POST /product" in item.value for item in app.error))
+        self.assertFalse(any("ConnectionError" in item.value for item in app.error))
         self.assertEqual(app.text_input(key="produto_nome").value, "Produto a retentar")
         create.assert_called_once()
 

@@ -219,8 +219,12 @@ class SalesDetailScreenTests(unittest.TestCase):
         self.assertEqual(app.exception, [])
         self.assertFalse(app.json)
         self.assertTrue(
-            any("ConnectionError" in item.value for item in app.error)
+            any(
+                "Não foi possível carregar os detalhes da venda" in item.value
+                for item in app.error
+            )
         )
+        self.assertFalse(any("ConnectionError" in item.value for item in app.error))
 
     def test_invalid_or_mismatched_response_is_not_presented_as_success(self):
         invalid_responses = (

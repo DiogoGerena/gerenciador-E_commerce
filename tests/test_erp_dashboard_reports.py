@@ -314,7 +314,10 @@ class DashboardAndReportScreenTests(unittest.TestCase):
         stock_query.assert_called_once_with("mock-session-token")
         list_sales.assert_not_called()
         self.assertTrue(
-            any("GET /sale exige sales_channel" in item.value for item in app.info)
+            any(
+                "Informe o canal de venda" in item.value
+                for item in app.info
+            )
         )
         self.assertTrue(
             any(
@@ -384,12 +387,19 @@ class DashboardAndReportScreenTests(unittest.TestCase):
         self.assertEqual(chart_data.iloc[0]["Receita líquida"], 38.0)
         self.assertEqual(chart_data.iloc[0]["CMV"], 20.0)
         self.assertEqual(chart_data.iloc[0]["Resultado"], 16.75)
+        self.assertEqual(
+            line_chart.call_args.kwargs["color"],
+            ["#A47C00", "#557B95", "#458B7A"],
+        )
         self.assertNotIn("54.880", str(app))
 
     def test_report_stock_uses_live_products_and_describes_current_snapshot(self):
         products = erp_modules._normalizar_produtos_para_saldo(
             [product_record(product_id=8, stock_quantity=3)]
         )
+        download_button_patch = patch.object(erp_modules.st, "download_button")
+        download_button = download_button_patch.start()
+        self.addCleanup(download_button_patch.stop)
         with patch.object(
             erp_modules,
             "_consultar_saldo_estoque",
@@ -411,9 +421,15 @@ class DashboardAndReportScreenTests(unittest.TestCase):
             app.dataframe[0].value["Produto"].tolist(),
         )
         self.assertNotIn("Notebook Pro", str(app))
-        self.assertTrue(app.download_button)
+        self.assertEqual(
+            download_button.call_args.kwargs["file_name"],
+            "relatorio_estoque_xano.csv",
+        )
 
     def test_report_sales_uses_real_sales_and_shows_per_sale_rows(self):
+        download_button_patch = patch.object(erp_modules.st, "download_button")
+        download_button = download_button_patch.start()
+        self.addCleanup(download_button_patch.stop)
         with patch.object(
             erp_modules,
             "listar_vendas",
@@ -448,7 +464,10 @@ class DashboardAndReportScreenTests(unittest.TestCase):
         self.assertTrue(
             any("ORDER-41" in str(item.value) for item in app.dataframe)
         )
-        self.assertTrue(app.download_button)
+        self.assertEqual(
+            download_button.call_args.kwargs["file_name"],
+            "relatorio_vendas_xano.csv",
+        )
 
     def test_missing_session_and_xano_failures_show_no_demo_values(self):
         with patch.object(erp_modules, "_consultar_saldo_estoque") as stock_query:
@@ -464,7 +483,10 @@ class DashboardAndReportScreenTests(unittest.TestCase):
             return_value=("error", [], "HTTP 401"),
         ):
             app = self._render("render_vision_geral")
-        self.assertTrue(any("HTTP 401" in item.value for item in app.error))
+        self.assertTrue(
+            any("Não foi possível carregar o saldo" in item.value for item in app.error)
+        )
+        self.assertFalse(any("HTTP 401" in item.value for item in app.error))
         self.assertNotIn("Dados de demonstração", str(app))
 
 

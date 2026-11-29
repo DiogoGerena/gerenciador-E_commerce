@@ -1,5 +1,4 @@
 import base64
-import re
 import time
 from datetime import date
 from pathlib import Path
@@ -103,51 +102,9 @@ def sessao_autenticada():
 
 
 def exibir_erro_api(erro):
-    resposta = getattr(erro, "response", None)
-    if resposta is None:
-        st.error("A requisição falhou sem uma resposta HTTP.")
-        return
-    st.error(f"Falha na comunicação com o Xano (HTTP {resposta.status_code}).")
-    try:
-        detalhe = resposta.json()
-    except ValueError:
-        detalhe = None
-
-    campos_sensiveis = {
-        "token",
-        "authtoken",
-        "accesstoken",
-        "password",
-        "authorization",
-        "secret",
-        "apikey",
-    }
-
-    def sanitizar(valor):
-        if isinstance(valor, dict):
-            return {
-                str(chave): "[redigido]"
-                if str(chave).lower().replace("_", "") in campos_sensiveis
-                else sanitizar(item)
-                for chave, item in valor.items()
-            }
-        if isinstance(valor, list):
-            return [sanitizar(item) for item in valor]
-        if isinstance(valor, str):
-            valor = re.sub(r"(?i)(bearer\s+)[A-Za-z0-9._~+/=-]+", r"\1[redigido]", valor)
-            return re.sub(
-                r"(?i)(password|senha|token|authorization)\s*[:=]\s*[^,;\s]+",
-                r"\1=[redigido]",
-                valor,
-            )
-        return valor
-
-    detalhe = sanitizar(detalhe)
-    if isinstance(detalhe, (dict, list)):
-        st.write("**Detalhes retornados pelo Xano:**")
-        st.json(detalhe)
-    else:
-        st.info("O Xano não retornou detalhes estruturados para este erro.")
+    st.error(
+        "Não foi possível concluir a solicitação. Revise as informações e tente novamente."
+    )
 
 
 if "login_stage" not in st.session_state:
@@ -411,13 +368,44 @@ if not sessao_autenticada():
                 margin: 0 0 4px;
                 padding: 0;
                 border-radius: 9px;
-                font-size: 0.84rem;
-                line-height: 1.35;
+                font-size: 0.9rem;
+                line-height: 1.45;
             }
 
             .st-key-codbar-login-card [data-testid="stAlertContainer"] {
                 padding: 0.55rem 0.7rem;
                 border-radius: 9px;
+                background: transparent !important;
+                color: inherit !important;
+            }
+
+            .st-key-codbar-login-card [data-testid="stAlert"][kind="success"] {
+                border: 1px solid #86EFAC;
+                background: #F0FDF4;
+                color: #14532D !important;
+            }
+
+            .st-key-codbar-login-card [data-testid="stAlert"][kind="info"] {
+                border: 1px solid #93C5FD;
+                background: #EFF6FF;
+                color: #1E3A8A !important;
+            }
+
+            .st-key-codbar-login-card [data-testid="stAlert"][kind="warning"] {
+                border: 1px solid #FCD34D;
+                background: #FFFBEB;
+                color: #713F12 !important;
+            }
+
+            .st-key-codbar-login-card [data-testid="stAlert"][kind="error"] {
+                border: 1px solid #FCA5A5;
+                background: #FEF2F2;
+                color: #7F1D1D !important;
+            }
+
+            .st-key-codbar-login-card [data-testid="stAlert"] svg {
+                color: currentColor !important;
+                fill: currentColor !important;
             }
 
             .st-key-codbar-login-card div[data-testid="stButton"] > button,
@@ -678,7 +666,7 @@ if not sessao_autenticada():
                                 st.session_state["clear_login_password"] = True
                                 st.rerun()
                             st.session_state["login_error_message"] = (
-                                "Não foi possível conectar ao Xano. Verifique sua conexão e tente novamente."
+                                "Não foi possível conectar. Verifique sua conexão e tente novamente."
                             )
                             st.rerun()
                         except (ValueError, RuntimeError) as erro:
@@ -699,7 +687,7 @@ if not sessao_autenticada():
                             st.rerun()
                         except requests.RequestException:
                             st.session_state["login_error_message"] = (
-                                "Não foi possível conectar ao Xano. Verifique sua conexão e tente novamente."
+                                "Não foi possível conectar. Verifique sua conexão e tente novamente."
                             )
                             st.rerun()
                         except Exception:

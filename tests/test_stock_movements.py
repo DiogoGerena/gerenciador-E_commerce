@@ -444,7 +444,7 @@ class StockMovementHistoryTests(unittest.TestCase):
         )
         self.assertEqual(len(app.dataframe), 0)
 
-    def test_reports_http_400_backend_message(self):
+    def test_reports_http_400_without_backend_details(self):
         response = requests.Response()
         response.status_code = 400
         response.headers["Content-Type"] = "application/json"
@@ -464,9 +464,12 @@ class StockMovementHistoryTests(unittest.TestCase):
         self.assertEqual(app.exception, [])
         self.assertTrue(
             any(
-                "Missing param: movement_type" in item.value
+                "Não foi possível carregar as movimentações" in item.value
                 for item in app.error
             )
+        )
+        self.assertFalse(
+            any("Missing param: movement_type" in item.value for item in app.error)
         )
         self.assertNotIn(
             "session-token",
@@ -665,10 +668,10 @@ class StockMovementDiagnosticTests(unittest.TestCase):
         )
         output = self._rendered_text(app)
         self.assertIn("1 movimentação(ões)", output)
-        self.assertIn("id, product_id", output)
         self.assertNotIn("private@example.com", output)
         self.assertNotIn("do-not-display", output)
         self.assertNotIn("customer_email", output)
+        self.assertNotIn("product_id", output)
 
     def test_empty_response_reports_zero_movements(self):
         with patch.object(
@@ -685,7 +688,7 @@ class StockMovementDiagnosticTests(unittest.TestCase):
 
         output = self._rendered_text(app)
         self.assertIn("0 movimentação(ões)", output)
-        self.assertIn("Campos não sensíveis: nenhum", output)
+        self.assertNotIn("Campos não sensíveis", output)
 
     def test_http_400_preserves_sanitized_backend_message(self):
         response = Mock()
@@ -710,16 +713,17 @@ class StockMovementDiagnosticTests(unittest.TestCase):
             self._click_diagnostic(app)
 
         output = self._rendered_text(app)
-        self.assertIn("400", output)
-        self.assertIn("Missing param: movement_type", output)
+        self.assertIn("Revise os filtros e tente novamente.", output)
+        self.assertNotIn("400", output)
+        self.assertNotIn("Missing param", output)
         self.assertNotIn("session-secret-token", output)
         self.assertNotIn("session-token", output)
         self.assertNotIn("Authorization", output)
 
     def test_http_error_classifies_authentication_and_permission(self):
         for status_code, expected in (
-            (401, "Autenticação recusada"),
-            (403, "Permissão insuficiente"),
+            (401, "Sua sessão expirou. Entre novamente."),
+            (403, "Seu perfil não tem permissão para consultar estas informações."),
         ):
             with self.subTest(status_code=status_code):
                 response = Mock()
@@ -741,9 +745,9 @@ class StockMovementDiagnosticTests(unittest.TestCase):
                     self._click_diagnostic(app)
 
                 output = self._rendered_text(app)
-                self.assertIn(str(status_code), output)
                 self.assertIn(expected, output)
-                self.assertIn("Request denied", output)
+                self.assertNotIn(str(status_code), output)
+                self.assertNotIn("Request denied", output)
 
     def test_http_error_uses_limited_sanitized_text_when_json_is_invalid(self):
         response = Mock()
@@ -768,7 +772,8 @@ class StockMovementDiagnosticTests(unittest.TestCase):
             self._click_diagnostic(app)
 
         output = self._rendered_text(app)
-        self.assertIn("Missing param: product_id", output)
+        self.assertIn("Revise os filtros e tente novamente.", output)
+        self.assertNotIn("Missing param", output)
         self.assertNotIn("hidden-session-token", output)
         self.assertNotIn("<html>", output)
 
@@ -792,8 +797,11 @@ class StockMovementDiagnosticTests(unittest.TestCase):
             self._click_diagnostic(app)
 
         output = self._rendered_text(app)
-        self.assertIn("403", output)
-        self.assertIn("Permissão insuficiente", output)
+        self.assertIn(
+            "Seu perfil não tem permissão para consultar estas informações.",
+            output,
+        )
+        self.assertNotIn("403", output)
         self.assertNotIn("should-not-display", output)
 
     def test_connection_error_message_is_not_exposed(self):
@@ -811,7 +819,7 @@ class StockMovementDiagnosticTests(unittest.TestCase):
             self._click_diagnostic(app)
 
         output = self._rendered_text(app)
-        self.assertIn("Falha de conexão", output)
+        self.assertIn("Não foi possível conectar", output)
         self.assertNotIn("should-not-display", output)
 
 

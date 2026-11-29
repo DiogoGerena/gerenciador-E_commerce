@@ -17,6 +17,7 @@ import streamlit as st
 try:
     from app.erp_ui import (
         data_skeleton,
+        mensagem_segura_para_usuario,
         render_dataframe,
         show_confirmation_dialog,
         show_toast,
@@ -69,6 +70,7 @@ try:
 except ModuleNotFoundError:  # pragma: no cover - compatibilidade com execução direta
     from erp_ui import (
         data_skeleton,
+        mensagem_segura_para_usuario,
         render_dataframe,
         show_confirmation_dialog,
         show_toast,
@@ -229,7 +231,7 @@ def _campos_movimentacao_para_diagnostico(movements):
 
 
 def _render_diagnostico_integracao_movimentacoes():
-    with st.expander("Diagnóstico da integração"):
+    with st.expander("Verificar disponibilidade das movimentações"):
         token = st.session_state.get("auth_token")
         try:
             config = get_xano_config()
@@ -240,16 +242,16 @@ def _render_diagnostico_integracao_movimentacoes():
             config and config.get("stock_movements_base_url")
         )
         st.write(
-            "Token autenticado na sessão: "
-            + ("encontrado" if token else "ausente")
+            "Sessão disponível: "
+            + ("sim" if token else "não")
         )
         st.write(
-            "Configuração da URL do grupo: "
+            "Configuração disponível: "
             + ("encontrada" if config_found else "ausente ou incompleta")
         )
 
         if st.button(
-            "Executar diagnóstico (somente GET)",
+            "Verificar movimentações",
             key="diagnostico_movimentacoes_submit",
             type="secondary",
         ):
@@ -267,7 +269,7 @@ def _render_diagnostico_integracao_movimentacoes():
                 result.update(
                     state="blocked",
                     message=(
-                        "A configuração do Xano está ausente ou incompleta; "
+                        "A configuração está ausente ou incompleta; "
                         "a consulta não foi executada."
                     ),
                 )
@@ -286,14 +288,14 @@ def _render_diagnostico_integracao_movimentacoes():
                         None,
                     )
                     classifications = {
-                        400: "Parâmetro ou validação rejeitada pelo endpoint.",
-                        401: "Autenticação recusada pelo Xano.",
-                        403: "Permissão insuficiente no Xano.",
-                        404: "Endpoint não encontrado no Xano.",
+                        400: "Revise os filtros e tente novamente.",
+                        401: "Sua sessão expirou. Entre novamente.",
+                        403: "Seu perfil não tem permissão para consultar estas informações.",
+                        404: "Não foi possível localizar estas informações. Tente novamente.",
                     }
                     if status_code is not None and status_code >= 500:
                         classifications[status_code] = (
-                            "Erro interno retornado pelo servidor Xano."
+                            "O serviço está temporariamente indisponível. Tente novamente."
                         )
                     result.update(
                         state="error",
@@ -303,7 +305,7 @@ def _render_diagnostico_integracao_movimentacoes():
                             for part in (
                                 classifications.get(
                                     status_code,
-                                    "Falha na consulta GET ao Xano.",
+                                    "Não foi possível carregar as movimentações.",
                                 ),
                                 _mensagem_erro_xano(
                                     error,
@@ -319,7 +321,7 @@ def _render_diagnostico_integracao_movimentacoes():
                     result.update(
                         state="error",
                         status_code=None,
-                        message="Falha de conexão durante a consulta GET.",
+                        message="Não foi possível conectar. Tente novamente.",
                     )
                 except (RuntimeError, ValueError):
                     result.update(
@@ -353,34 +355,35 @@ def _render_diagnostico_integracao_movimentacoes():
             return
 
         st.write(
-            "Token encontrado: "
+            "Sessão disponível: "
             + ("sim" if result["token_found"] else "não")
         )
         st.write(
-            "Configuração encontrada: "
+            "Configuração disponível: "
             + ("sim" if result["config_found"] else "não")
         )
         st.write(
-            "Consulta executada: "
+            "Consulta realizada: "
             + ("sim" if result["query_executed"] else "não")
         )
         if result["state"] == "blocked":
-            st.warning(result["message"])
-        elif result["state"] == "error":
-            status_code = result.get("status_code")
-            st.write(
-                "Status HTTP: "
-                + (str(status_code) if status_code is not None else "indisponível")
+            st.warning(
+                mensagem_segura_para_usuario(
+                    result["message"],
+                    "Não foi possível iniciar a consulta. Verifique sua sessão e tente novamente.",
+                )
             )
-            st.error(result["message"])
+        elif result["state"] == "error":
+            st.error(
+                mensagem_segura_para_usuario(
+                    result["message"],
+                    "Não foi possível carregar as movimentações. Tente novamente.",
+                )
+            )
         else:
-            st.write("Status HTTP: não disponibilizado pela função de consulta.")
             st.success(
                 f"Consulta concluída: {result['count']} movimentação(ões)."
             )
-            st.write("Campos não sensíveis: " + (
-                ", ".join(result["fields"]) if result["fields"] else "nenhum"
-            ))
 
 
 def _normalizar_valor_numerico(item, field):
@@ -1166,7 +1169,7 @@ def _normalizar_movimentacoes_para_tabela(movements):
 
 
 def _render_historico_movimentacoes():
-    if st.checkbox("Mostrar diagnóstico técnico do Xano", value=False, key="show_xano_debug"):
+    if st.checkbox("Verificar disponibilidade do histórico", value=False, key="show_xano_debug"):
         _render_diagnostico_integracao_movimentacoes()
     st.markdown(
         "<div class='erp-panel-header'><div class='erp-panel-title'>"
@@ -1210,8 +1213,8 @@ def _render_historico_movimentacoes():
                 key="historico_movimentacoes_product_id",
             )
             start_date = st.text_input(
-                "Data inicial (timestamp)",
-                help="Informe o formato aceito pelo endpoint do Xano.",
+                "Data inicial",
+                help="Informe uma data para limitar o período consultado.",
                 key="historico_movimentacoes_start_date",
             )
         with filters[1]:
@@ -1222,8 +1225,8 @@ def _render_historico_movimentacoes():
                 key="historico_movimentacoes_page",
             )
             end_date = st.text_input(
-                "Data final (timestamp)",
-                help="Informe o formato aceito pelo endpoint do Xano.",
+                "Data final",
+                help="Informe uma data para limitar o período consultado.",
                 key="historico_movimentacoes_end_date",
             )
         per_page = st.number_input(
@@ -1247,8 +1250,7 @@ def _render_historico_movimentacoes():
     )
     submitted = submitted or navigation_requested
     st.caption(
-        "O filtro por tipo de movimentação fica indisponível até confirmar "
-        "os valores aceitos pelo enum do Xano."
+        "O filtro por tipo de movimentação estará disponível em uma atualização futura."
     )
 
     if not token:
@@ -1265,7 +1267,7 @@ def _render_historico_movimentacoes():
         }
         try:
             with data_skeleton("table"), st.spinner(
-                "Consultando movimentações no Xano..."
+                "Carregando movimentações..."
             ):
                 response = listar_movimentacoes_estoque(token=token, **params)
             if not isinstance(response, dict):
@@ -1295,8 +1297,7 @@ def _render_historico_movimentacoes():
             )
             if status_code == 401:
                 prefix = (
-                    "Sua sessão expirou ou não foi aceita pelo Xano. "
-                    "Entre novamente para consultar o histórico."
+                    "Sua sessão expirou. Entre novamente para consultar o histórico."
                 )
             elif status_code == 403:
                 prefix = (
@@ -1342,9 +1343,14 @@ def _render_historico_movimentacoes():
 
     result = st.session_state.get("historico_movimentacoes_resultado")
     if not result:
-        st.info("Consulte o Xano para carregar o histórico de movimentações.")
+        st.info("Consulte o histórico para carregar as movimentações.")
     elif result["state"] == "error":
-        st.error(result["message"])
+        st.error(
+            mensagem_segura_para_usuario(
+                result["message"],
+                "Não foi possível carregar as movimentações. Tente novamente.",
+            )
+        )
     else:
         st.caption(
             f"Página {result['page']} · {len(result['movements'])} "
@@ -1582,7 +1588,7 @@ def _enviar_formulario_entrada(
         "status": "pending",
         "message": (
             "O resultado do envio ainda não foi confirmado. "
-            "Não reenvie; confira a entrada no Xano."
+            "Não repita o lançamento; confira a entrada antes de continuar."
         ),
         "error": None,
         "response": None,
@@ -1598,7 +1604,7 @@ def _enviar_formulario_entrada(
         operation["message"] = (
             message
             + " · Resultado desconhecido. O envio não será repetido. "
-            "Confira manualmente a chave e os dados no Xano antes de "
+            "Confira os dados da operação antes de "
             "liberar outro lançamento."
         )
         return "inconclusive", operation["message"], None
@@ -1615,9 +1621,9 @@ def _enviar_formulario_entrada(
         return mark_pending(error)
 
     operation["status"] = "confirmed"
-    operation["message"] = "Entrada registrada com confirmação do serviço."
+    operation["message"] = "Entrada registrada com sucesso."
     operation["response"] = deepcopy(response)
-    return "success", "Entrada registrada com confirmação do serviço.", response
+    return "success", "Entrada registrada com sucesso.", response
 
 
 def _rotulo_opcao_entrada(item, items):
@@ -1661,17 +1667,41 @@ def _render_operacao_entrada_estoque_pendente(operation, owner_identity):
         )
         return
 
-    st.warning(operation.get("message") or "Confira a operação no Xano.")
-    st.caption("Chave da operação original")
-    st.code(operation["idempotency_key"])
-    st.json(operation["payload"])
+    st.warning(
+        mensagem_segura_para_usuario(
+            operation.get("message"),
+            "A operação continua pendente. Confira o resultado antes de tentar novamente.",
+        )
+    )
+    with st.expander("Detalhes para conferência"):
+        payload = operation.get("payload", {})
+        st.caption("Chave original para consulta manual da operação")
+        st.code(operation["idempotency_key"])
+        if isinstance(payload, dict):
+            details = (
+                ("Código do produto (ID)", payload.get("product_id")),
+                ("Código do fornecedor (ID)", payload.get("supplier_id")),
+                ("Nota fiscal", payload.get("invoice_number")),
+                ("Quantidade", payload.get("quantity")),
+                ("Custo unitário", payload.get("unit_purchase_cost")),
+                ("Frete de entrada", payload.get("inbound_freight")),
+                (
+                    "Outros custos de aquisição",
+                    payload.get("other_acquisition_costs"),
+                ),
+                ("Data da entrada", payload.get("entry_date")),
+                ("Observações", payload.get("notes")),
+            )
+            for label, value in details:
+                if value not in (None, ""):
+                    st.write(f"**{label}:** {value}")
     st.info(
-        "Não há reconciliação automática comprovada. A conferência abaixo "
-        "não reenvia o POST; ela apenas registra sua verificação manual no Xano."
+        "A conferência abaixo não repete o lançamento; ela apenas registra "
+        "sua verificação manual."
     )
 
     conferido = st.checkbox(
-        "Conferi a chave e os dados da operação no Xano",
+        "Conferi os dados da operação",
         key="entrada_estoque_reconciliacao_confirmado",
     )
     observacao = st.text_input(
@@ -1718,12 +1748,16 @@ def _render_formulario_entrada_estoque():
     feedback = st.session_state.pop("entrada_estoque_feedback", None)
     if feedback:
         level, message = feedback
+        safe_message = mensagem_segura_para_usuario(
+            message,
+            "Não foi possível concluir a entrada de estoque. Confira a situação antes de tentar novamente.",
+        )
         if level == "warning":
-            st.warning(message)
+            st.warning(safe_message)
         else:
-            st.error(message)
+            st.error(safe_message)
     if st.session_state.pop("entrada_estoque_toast_pending", False):
-        show_toast("Entrada registrada com confirmação do serviço.")
+        show_toast("Entrada registrada com sucesso.")
 
     if st.session_state.pop("entrada_estoque_reset_form", False):
         for key in _ENTRADA_ESTOQUE_WIDGET_KEYS:
@@ -1749,7 +1783,12 @@ def _render_formulario_entrada_estoque():
 
     fornecedores, supplier_error = _carregar_fornecedores_entrada(token)
     if supplier_error:
-        st.error(supplier_error)
+        st.error(
+            mensagem_segura_para_usuario(
+                supplier_error,
+                "Não foi possível carregar os fornecedores. Tente novamente.",
+            )
+        )
         st.button(
             "Tentar carregar fornecedores novamente",
             key="entrada_estoque_retry_suppliers",
@@ -1788,9 +1827,19 @@ def _render_formulario_entrada_estoque():
     product_state = st.session_state.get("entrada_estoque_products_state")
     product_error = st.session_state.get("entrada_estoque_products_error")
     if product_state == "error" and product_error:
-        st.error(product_error)
+        st.error(
+            mensagem_segura_para_usuario(
+                product_error,
+                "Não foi possível carregar os produtos. Tente novamente.",
+            )
+        )
     elif product_state == "validation" and product_error:
-        st.info(product_error)
+        st.info(
+            mensagem_segura_para_usuario(
+                product_error,
+                "Revise os dados informados e tente novamente.",
+            )
+        )
     elif product_state == "success" and not products:
         st.info("Nenhum produto encontrado para essa busca.")
 
@@ -1878,7 +1927,12 @@ def _render_formulario_entrada_estoque():
         )
         validation_error = freight_error or other_costs_error
         if validation_error:
-            st.error(validation_error)
+            st.error(
+                mensagem_segura_para_usuario(
+                    validation_error,
+                    "Revise os valores informados e tente novamente.",
+                )
+            )
             return
 
         if not str(invoice_number or "").strip():
@@ -1950,26 +2004,26 @@ def _render_formulario_entrada_estoque():
             else None
         )
         if isinstance(response, dict):
-            st.success("Entrada registrada com confirmação do serviço.")
+            st.success("Entrada registrada com sucesso.")
             metrics = st.columns(2)
             metrics[0].metric("Estoque atualizado", response["stock_quantity"])
             metrics[1].metric("Custo médio", f"{response['average_cost']:.2f}")
 
 
 def _render_diagnostico_leitura_xano():
-    with st.expander("Diagnóstico de leitura do Xano"):
+    with st.expander("Verificar disponibilidade dos dados"):
         st.caption(
-            "Executa somente GET /category e GET /product usando sua sessão atual. "
-            "Nenhum registro ou dado de autenticação será exibido."
+            "Verifica se as categorias e os produtos estão disponíveis. "
+            "Nenhum dado pessoal será exibido."
         )
         token = st.session_state.get("auth_token")
         if st.button(
-            "Consultar categorias e produtos",
+            "Verificar disponibilidade",
             disabled=not token,
             key="diagnostico_leitura_xano",
         ):
             resultados = {}
-            with data_skeleton("rows", 3), st.spinner("Consultando o Xano..."):
+            with data_skeleton("rows", 3), st.spinner("Verificando a disponibilidade..."):
                 try:
                     categorias = listar_categorias_ativas(token=token)
                     resultados["categorias"] = ("ok", len(categorias))
@@ -1987,7 +2041,7 @@ def _render_diagnostico_leitura_xano():
                         _mensagem_erro_xano(error, "GET", "/category"),
                     )
 
-                etapa = "GET /product"
+                etapa = "products"
                 try:
                     produtos = listar_produtos(
                         token=token,
@@ -2018,11 +2072,17 @@ def _render_diagnostico_leitura_xano():
                     )
                 elif status == "unrecognized":
                     st.warning(
-                        f"{label}: resposta recebida, mas o formato não foi "
-                        "reconhecido; não foi possível confirmar a consulta."
+                        f"{label}: não foi possível confirmar a consulta. "
+                        "Tente novamente."
                     )
                 else:
-                    st.error(f"{label}: {count}")
+                    st.error(
+                        f"{label}: "
+                        + mensagem_segura_para_usuario(
+                            count,
+                            "Não foi possível concluir a consulta. Tente novamente.",
+                        )
+                    )
 
 
 def render_page_header(
@@ -2153,7 +2213,7 @@ def _enviar_formulario_produto(
         logger.warning("%s", message)
         return "error", message
 
-    return "success", "Produto cadastrado com confirmação do serviço."
+    return "success", "Produto cadastrado com sucesso."
 
 
 def _preparar_estado_formulario_produto():
@@ -2581,7 +2641,7 @@ def _tabela_produtos_analytics(products):
 def _render_resumo_estoque_analytics(products, *, dashboard=False):
     metrics_data = _indicadores_estoque_analytics(products)
     if not products:
-        st.info("O Xano não retornou produtos ativos para o saldo atual.")
+        st.info("Nenhum produto ativo está disponível para o saldo atual.")
 
     metrics = st.columns(3)
     metrics[0].metric("Produtos ativos", metrics_data["total_produtos"])
@@ -2820,9 +2880,9 @@ def _render_grafico_financeiro_vendas(sales, *, report_type=None):
     )
     colors = [
         {
-            "Receita líquida": "#E5B72F",
-            "CMV": "#475569",
-            "Resultado": "#25764D",
+            "Receita líquida": "#A47C00",
+            "CMV": "#557B95",
+            "Resultado": "#458B7A",
         }[column]
         for column in selected_columns
     ]
@@ -2861,7 +2921,7 @@ def _tabela_vendas_financeiras(sales, report_type):
 def render_vision_geral():
     render_page_header(
         "Visão geral",
-        "Indicadores operacionais e financeiros consultados no Xano.",
+        "Indicadores operacionais e financeiros do seu negócio.",
         show_actions=False,
     )
     token = st.session_state.get("auth_token")
@@ -2889,7 +2949,7 @@ def render_vision_geral():
             sales_channel = st.text_input(
                 "Canal de venda",
                 key="dashboard_sales_channel",
-                help="Obrigatório para GET /sale; informe o canal usado nos registros.",
+                help="Informe o canal usado nos registros de venda.",
             )
         with columns[3]:
             sales_status = st.text_input(
@@ -2904,7 +2964,7 @@ def render_vision_geral():
     filters = (sales_channel.strip(), sales_status.strip(), start_date, end_date)
     if refresh:
         with data_skeleton("cards", 4), st.spinner(
-            "Consultando saldo atual no Xano..."
+            "Carregando o saldo atual..."
         ):
             stock_state, products, stock_error = _consultar_saldo_estoque(token)
         st.session_state[_DASHBOARD_STOCK_KEY] = {
@@ -2926,7 +2986,7 @@ def render_vision_geral():
             "result": sales_result,
         }
         with data_skeleton("cards", 4), st.spinner(
-            "Consultando métricas agregadas do Xano..."
+            "Carregando indicadores..."
         ):
             try:
                 metrics = consultar_metricas_vendas(
@@ -2966,7 +3026,7 @@ def render_vision_geral():
         }
     elif _DASHBOARD_STOCK_KEY not in st.session_state:
         with data_skeleton("cards", 4), st.spinner(
-            "Consultando saldo atual no Xano..."
+            "Carregando o saldo atual..."
         ):
             stock_state, products, stock_error = _consultar_saldo_estoque(token)
         st.session_state[_DASHBOARD_STOCK_KEY] = {
@@ -3023,13 +3083,18 @@ def render_vision_geral():
             dashboard=True,
         )
     else:
-        st.error(stock_result["error"])
+        st.error(
+            mensagem_segura_para_usuario(
+                stock_result["error"],
+                "Não foi possível carregar o saldo. Tente novamente.",
+            )
+        )
         st.info("Clique em “Atualizar indicadores” para tentar novamente.")
 
     st.subheader("Indicadores agregados")
     cached_metrics = st.session_state.get(_DASHBOARD_METRICS_KEY)
     if not cached_metrics or cached_metrics.get("filters") != filters:
-        st.info("Aplique os filtros para consultar os indicadores agregados do Xano.")
+        st.info("Aplique os filtros para consultar os indicadores.")
     else:
         metrics_result = cached_metrics["result"]
         if metrics_result["state"] == "success":
@@ -3065,15 +3130,19 @@ def render_vision_geral():
                     with coluna:
                         st.metric(rotulo, valor)
         else:
-            st.error(metrics_result["message"])
+            st.error(
+                mensagem_segura_para_usuario(
+                    metrics_result["message"],
+                    "Não foi possível carregar os indicadores. Tente novamente.",
+                )
+            )
             st.info("Clique em “Atualizar indicadores” para tentar novamente.")
 
     st.subheader("Desempenho financeiro")
     cached_sales = st.session_state.get(_DASHBOARD_SALES_KEY)
     if not sales_channel.strip():
         st.info(
-            "Indicadores financeiros indisponíveis até informar o canal: "
-            "GET /sale exige sales_channel."
+            "Informe o canal de venda para consultar os indicadores financeiros."
         )
     elif (
         not cached_sales
@@ -3091,9 +3160,19 @@ def render_vision_geral():
             )
             _render_grafico_financeiro_vendas(sales_result["sales"])
         elif sales_result["state"] == "validation":
-            st.info(sales_result["message"])
+            st.info(
+                mensagem_segura_para_usuario(
+                    sales_result["message"],
+                    "Revise os filtros e tente novamente.",
+                )
+            )
         else:
-            st.error(sales_result["message"])
+            st.error(
+                mensagem_segura_para_usuario(
+                    sales_result["message"],
+                    "Não foi possível carregar as vendas. Tente novamente.",
+                )
+            )
             st.info("Clique em “Atualizar indicadores” para tentar novamente.")
 
 
@@ -3107,9 +3186,19 @@ def render_produtos():
     if feedback_formulario:
         nivel, mensagem = feedback_formulario
         if nivel == "inconclusive":
-            st.warning(mensagem)
+            st.warning(
+                mensagem_segura_para_usuario(
+                    mensagem,
+                    "O resultado não foi confirmado. Confira o cadastro antes de tentar novamente.",
+                )
+            )
         else:
-            st.error(mensagem)
+            st.error(
+                mensagem_segura_para_usuario(
+                    mensagem,
+                    "Não foi possível concluir a solicitação. Revise os dados e tente novamente.",
+                )
+            )
     render_page_header(
         "Produtos",
         "Consulta, cadastro e manutenção do catálogo.",
@@ -3117,11 +3206,16 @@ def render_produtos():
     token = st.session_state.get("auth_token")
     categorias, erro_categorias = _carregar_categorias_produto(token)
     if erro_categorias:
-        st.error(erro_categorias)
+        st.error(
+            mensagem_segura_para_usuario(
+                erro_categorias,
+                "Não foi possível carregar as categorias. Tente novamente.",
+            )
+        )
 
     st.markdown(
         "<div class='erp-panel-header'><div class='erp-panel-title'>"
-        "Buscar produtos no Xano</div></div>",
+        "Buscar produtos</div></div>",
         unsafe_allow_html=True,
     )
     with st.form("form_busca_produtos_xano"):
@@ -3141,8 +3235,8 @@ def render_produtos():
         )
         status_busca = st.text_input(
             "Status",
-            placeholder="Valor aceito pelo Xano (opcional)",
-            help="Vazio omite o filtro. Informe o status conforme o contrato do Xano.",
+            placeholder="Status (opcional)",
+            help="Deixe em branco para pesquisar sem filtrar por situação.",
             key="busca_produtos_status",
         )
         busca_enviada = st.form_submit_button(
@@ -3194,18 +3288,28 @@ def render_produtos():
 
     resultado_busca = st.session_state.get("busca_produtos_resultado")
     if resultado_busca is None:
-        st.info("Informe um nome para pesquisar produtos no Xano.")
+        st.info("Informe um nome para pesquisar produtos.")
     elif resultado_busca["state"] == "empty_query":
-        st.info("Informe um nome para pesquisar produtos no Xano.")
+        st.info("Informe um nome para pesquisar produtos.")
     elif resultado_busca["state"] == "error":
-        st.error(resultado_busca["error"])
+        st.error(
+            mensagem_segura_para_usuario(
+                resultado_busca["error"],
+                "Não foi possível concluir a pesquisa. Tente novamente.",
+            )
+        )
     elif resultado_busca["state"] == "validation":
-        st.error(resultado_busca["error"])
+        st.error(
+            mensagem_segura_para_usuario(
+                resultado_busca["error"],
+                "Revise os dados da pesquisa e tente novamente.",
+            )
+        )
     elif not resultado_busca["products"]:
         st.info("Nenhum produto encontrado.")
     else:
         st.caption(
-            f"Resultados do Xano para “{resultado_busca['name']}” "
+            f"Resultados para “{resultado_busca['name']}” "
             f"({len(resultado_busca['products'])})."
         )
         render_dataframe(
@@ -3260,7 +3364,12 @@ def render_produtos():
             product_detail = None
 
         if st.session_state.get("produto_detalhe_erro"):
-            st.error(st.session_state.pop("produto_detalhe_erro"))
+            st.error(
+                mensagem_segura_para_usuario(
+                    st.session_state.pop("produto_detalhe_erro"),
+                    "Não foi possível carregar os detalhes do produto. Tente novamente.",
+                )
+            )
         if product_detail:
             _render_detalhe_produto(product_detail, categorias)
             status_options = ["ativo", "inativo"]
@@ -3356,7 +3465,7 @@ def render_produtos():
                         if state == "success":
                             st.session_state["produto_detalhe_xano"] = record
                             st.session_state["mensagem_sucesso_produtos"] = (
-                                "Produto atualizado com confirmação do Xano."
+                                "Produto atualizado com sucesso."
                             )
                             st.session_state[
                                 "recarregar_listagem_produtos"
@@ -3395,7 +3504,7 @@ def render_produtos():
                     if state == "success":
                         st.session_state["produto_detalhe_xano"] = record
                         st.session_state["mensagem_sucesso_produtos"] = (
-                            "Produto inativado com confirmação do Xano."
+                            "Produto inativado com sucesso."
                         )
                         st.session_state[
                             "recarregar_listagem_produtos"
@@ -3430,7 +3539,7 @@ def render_produtos():
             sku = st.text_input(
                 "SKU (opcional)",
                 key="produto_sku",
-                help="Se informado, o Xano verifica se o SKU já está em uso.",
+                help="Se informado, o SKU será verificado para evitar duplicidade.",
             )
             categoria = st.selectbox(
                 "Categoria",
@@ -3500,7 +3609,7 @@ def render_produtos():
     elif st.session_state.get("produto_success_message"):
         st.success(st.session_state["produto_success_message"])
     if st.session_state.pop("produto_toast_pending", False):
-        show_toast("Produto cadastrado com confirmação do Xano.")
+        show_toast("Produto cadastrado com sucesso.")
 
 
 def render_estoque():
@@ -3531,16 +3640,21 @@ def render_estoque():
 
         result = st.session_state.get("saldo_estoque_resultado")
         if result is None:
-            st.caption("A consulta de saldo será executada usando os produtos ativos do Xano.")
+            st.caption("O saldo será calculado com base nos produtos ativos.")
             return
 
         if result["state"] == "error":
-            st.error(result["error"])
+            st.error(
+                mensagem_segura_para_usuario(
+                    result["error"],
+                    "Não foi possível carregar o saldo. Tente novamente.",
+                )
+            )
             return
 
         products = result["products"] or []
         if not products:
-            st.info("Nenhum produto ativo foi retornado pelo Xano para o saldo atual.")
+            st.info("Nenhum produto ativo está disponível para o saldo atual.")
             return
 
         base_products = st.session_state.get("saldo_estoque_produtos_gerais") or products
@@ -3764,8 +3878,8 @@ def render_estoque():
 
     st.subheader("Movimentação manual")
     st.info(
-        "Registro manual de movimentações não está integrado a um endpoint "
-        "confirmado. Use a entrada de estoque integrada quando aplicável."
+        "O registro manual de movimentações ainda não está disponível. "
+        "Para novas mercadorias, use o formulário de entrada de estoque."
     )
 
 
@@ -3915,7 +4029,7 @@ def _render_conteudo_detalhe_venda(response):
     else:
         st.info("A resposta não contém custos adicionais para esta venda.")
 
-    st.markdown("#### Resumo financeiro retornado pelo Xano")
+    st.markdown("#### Resumo financeiro")
     summary = response["financial_summary"]
     summary_fields = (
         ("gross_amount", "Receita bruta", _formatar_valor_monetario_br),
@@ -4625,15 +4739,33 @@ def _atualizar_listagem_apos_importacao(state, previous_statuses):
     return True
 
 
+def _campo_importacao_para_rotulo(field):
+    labels = {
+        "data_venda": "Data da venda",
+        "numero_pedido/canal_venda": "Número do pedido e canal",
+        "deduplicação": "Pedido duplicado",
+        "sales_channel": "Canal de venda",
+        "order_number": "Número do pedido",
+        "product_id": "Código do produto",
+        "sale_date": "Data da venda",
+        "quantity": "Quantidade",
+        "unit_sale_price": "Preço unitário",
+        "discount_amount": "Desconto",
+        "additional_costs": "Custos adicionais",
+    }
+    return labels.get(field, "Dados da planilha")
+
+
 def _render_importacao_vendas_excel(token):
     st.subheader("Importação de vendas por Excel")
     if st.session_state.pop("vendas_excel_import_toast_pending", False):
-        show_toast("Importação concluída; os resultados foram confirmados pelo Xano.")
+        show_toast("Importação concluída com sucesso.")
     st.caption(
-        "Use o modelo com as abas Itens e Custos. id_produto é necessário para "
-        "validar o produto; SKU sozinho não pode ser consultado no Xano. A aba "
-        "Custos é opcional. Cada grupo canal/pedido gera uma venda; datas sem "
-        "fuso são interpretadas como UTC."
+        "Use o modelo com as abas Itens e Custos. Informe o código numérico do "
+        "produto para validar o cadastro; apenas o SKU não é suficiente. A aba "
+        "Custos é opcional. Cada grupo canal/pedido gera uma venda. Datas sem "
+        "fuso são interpretadas como UTC; datas com fuso são convertidas para "
+        "UTC; timestamps numéricos devem estar em milissegundos."
     )
     st.download_button(
         "Baixar modelo Excel",
@@ -4665,9 +4797,8 @@ def _render_importacao_vendas_excel(token):
                 and has_pending
             ):
                 st.warning(
-                    "Há pedidos pendentes ou bloqueados neste lote. Reconcilie "
-                    "usando a chave original ou resolva a pendência antes de "
-                    "selecionar outro arquivo."
+                    "Há pedidos pendentes ou bloqueados neste lote. Confira "
+                    "essas operações antes de selecionar outro arquivo."
                 )
             elif not isinstance(state, dict) or state.get("file_hash") != file_hash:
                 state = _preparar_importacao_vendas_excel(
@@ -4687,7 +4818,12 @@ def _render_importacao_vendas_excel(token):
             entry["status"] = "pending"
 
     if state.get("fatal_error"):
-        st.error(state["fatal_error"])
+        st.error(
+            mensagem_segura_para_usuario(
+                state["fatal_error"],
+                "Não foi possível validar o arquivo. Revise os dados e tente novamente.",
+            )
+        )
         return
 
     summary = state.get("summary", {})
@@ -4716,7 +4852,7 @@ def _render_importacao_vendas_excel(token):
         )
         if has_xano_query_error:
             st.error(
-                "Não foi possível concluir a consulta de duplicidade no Xano. "
+                "Não foi possível concluir a consulta de duplicidade. "
                 "Nenhuma venda deste arquivo será enviada até que a consulta "
                 "seja concluída."
             )
@@ -4727,12 +4863,19 @@ def _render_importacao_vendas_excel(token):
             )
         error_rows = [
             {
-                "Aba": issue.get("sheet"),
+                "Aba": (
+                    "Validação"
+                    if issue.get("sheet") == "Xano"
+                    else issue.get("sheet")
+                ),
                 "Linha": issue.get("row"),
                 "Pedido": issue.get("order_number"),
                 "Canal": issue.get("sales_channel"),
-                "Campo": issue.get("field"),
-                "Erro": issue.get("message"),
+                "Campo": _campo_importacao_para_rotulo(issue.get("field")),
+                "Erro": mensagem_segura_para_usuario(
+                    issue.get("message"),
+                    "Não foi possível validar este item. Revise os dados e tente novamente.",
+                ),
             }
             for issue in state["errors"]
         ]
@@ -4774,12 +4917,17 @@ def _render_importacao_vendas_excel(token):
                 f"Custos adicionais: {sale.get('additional_costs', 0):.2f}"
             )
             if entry.get("message"):
-                st.warning(entry["message"])
+                st.warning(
+                    mensagem_segura_para_usuario(
+                        entry["message"],
+                        "Não foi possível confirmar o resultado deste pedido. Confira a situação antes de continuar.",
+                    )
+                )
             if entry["status"] == "confirmed":
                 response = entry.get("response", {})
                 sale_response = response.get("sale", {})
                 st.success(
-                    "Venda confirmada pelo Xano"
+                    "Venda confirmada"
                     + (
                         f" (ID {sale_response['id']})."
                         if isinstance(sale_response, dict)
@@ -4794,7 +4942,8 @@ def _render_importacao_vendas_excel(token):
                 )
             elif entry["status"] == "pending" and token:
                 if st.button(
-                    "Reconciliar com a chave original",
+                    "Reconciliar pedido pendente (pode reenviar com a chave "
+                    "e o payload originais)",
                     key=f"vendas_excel_reconcile_{state['file_hash'][:12]}_{index}",
                 ):
                     def reconciliar_venda_confirmada():
@@ -4813,8 +4962,9 @@ def _render_importacao_vendas_excel(token):
                             "Pedido": sale.get("order_number", "Não informado"),
                             "Canal": sale.get("sales_channel", "Não informado"),
                             "Ação": (
-                                "Será usada exclusivamente a chave e o payload "
-                                "originais desta operação."
+                                "Esta ação pode reenviar a venda usando a chave "
+                                "de idempotência e o payload originais. Não edite "
+                                "nem substitua os dados da operação."
                             ),
                         },
                         reconciliar_venda_confirmada,
@@ -4906,10 +5056,10 @@ def _render_formulario_venda(token, *, page_key, pending_key, clear_detail):
         operation_status = "inconclusive"
         st.session_state[operation_status_key] = operation_status
     status_labels = {
-        "new": "Estado da operação: nova",
-        "in_progress": "Estado da operação: em andamento",
-        "inconclusive": "Estado da operação: inconclusiva",
-        "completed": "Estado da operação: concluída",
+        "new": "Status do registro: pronto",
+        "in_progress": "Status do registro: em andamento",
+        "inconclusive": "Status do registro: aguardando conferência",
+        "completed": "Status do registro: concluído",
     }
     st.caption(status_labels.get(operation_status, status_labels["new"]))
     if not token:
@@ -4933,12 +5083,8 @@ def _render_formulario_venda(token, *, page_key, pending_key, clear_detail):
         st.text_input(
             "Data da venda (opcional)",
             key="vendas_create_sale_date",
-            placeholder="2026-11-22 ou 2026-11-22T13:45:00-03:00",
-            help=(
-                "Informe uma data ISO 8601; datas sem fuso são interpretadas "
-                "como UTC e convertidas para timestamp Unix em milissegundos. "
-                "Se vazio, o campo opcional será omitido."
-            ),
+            placeholder="2026-11-22",
+            help="Informe a data da venda. Se vazio, ela não será informada.",
         )
     st.text_area(
         "Observações (opcional)",
@@ -4994,14 +5140,14 @@ def _render_formulario_venda(token, *, page_key, pending_key, clear_detail):
 
         search_state = st.session_state.get(f"{prefix}search_state")
         if search_state == "empty_query":
-            st.info("Informe um nome para pesquisar no catálogo do Xano.")
+            st.info("Informe um nome para pesquisar no catálogo.")
         elif search_state == "success" and not products:
             st.info("Nenhum produto encontrado para essa pesquisa.")
         elif search_state == "error":
             st.error(
-                st.session_state.get(
-                    f"{prefix}search_error",
-                    "Não foi possível consultar os produtos.",
+                mensagem_segura_para_usuario(
+                    st.session_state.get(f"{prefix}search_error"),
+                    "Não foi possível pesquisar os produtos. Tente novamente.",
                 )
             )
 
@@ -5102,9 +5248,8 @@ def _render_formulario_venda(token, *, page_key, pending_key, clear_detail):
     )
     if pending_operation:
         st.warning(
-            "Existe uma venda anterior sem confirmação. Nenhuma nova venda "
-            "será enviada até reconciliar essa operação usando a chave e o "
-            "payload originais."
+            "Existe uma venda anterior cujo resultado ainda não foi confirmado. "
+            "Nenhuma nova venda será enviada até que essa operação seja reconciliada."
         )
         if (
             current_fingerprint is not None
@@ -5114,7 +5259,7 @@ def _render_formulario_venda(token, *, page_key, pending_key, clear_detail):
             st.info(
                 "O formulário foi alterado, mas essas mudanças não substituirão "
                 "a operação pendente nem serão enviadas. A reconciliação usará "
-                "o payload original."
+                "os dados originais."
             )
         if not isinstance(operation_payload, dict) or not operation_key:
             st.error(
@@ -5124,7 +5269,8 @@ def _render_formulario_venda(token, *, page_key, pending_key, clear_detail):
             )
 
     reconcile_clicked = st.button(
-        "Reconciliar operação pendente com a chave original",
+        "Reconciliar venda pendente (pode reenviar com a chave "
+        "e o payload originais)",
         key="vendas_create_reconcile_pending",
         disabled=(
             not token
@@ -5159,14 +5305,14 @@ def _render_formulario_venda(token, *, page_key, pending_key, clear_detail):
         show_confirmation_dialog(
             "Confirmar reconciliação da venda",
             {
-                "Chave original": operation_key or "Indisponível",
                 "Pedido": (
                     operation_payload.get("order_number", "Não informado")
                     if isinstance(operation_payload, dict)
                     else "Indisponível"
                 ),
                 "Ação": (
-                    "Será usado o payload original. Não edite nem substitua "
+                    "Esta ação pode reenviar a venda usando a chave de "
+                    "idempotência e o payload originais. Não edite nem substitua "
                     "os dados desta operação."
                 ),
             },
@@ -5197,7 +5343,7 @@ def _render_formulario_venda(token, *, page_key, pending_key, clear_detail):
                 "Observação": (
                     "A venda só será enviada após a confirmação. "
                     "O resultado será considerado concluído somente após "
-                    "confirmação do Xano."
+                    "confirmação do sistema."
                 ),
             }
 
@@ -5361,9 +5507,9 @@ def _render_formulario_venda(token, *, page_key, pending_key, clear_detail):
                         "vendas_create_idempotency_blocked_fingerprint"
                     ] = fingerprint
                     message = (
-                        "A chave de idempotência está associada a outro payload "
-                        "de venda. A reconciliação continua bloqueada para análise "
-                        "administrativa."
+                        "Esta operação está vinculada a dados diferentes da "
+                        "tentativa original. O cadastro permanece bloqueado para "
+                        "evitar duplicidade; solicite análise administrativa."
                     )
                 elif status_code == 401:
                     message = (
@@ -5440,17 +5586,26 @@ def _render_formulario_venda(token, *, page_key, pending_key, clear_detail):
     if st.session_state.get(inconclusive_key):
         st.error(
             "O resultado da venda anterior ainda não foi confirmado. Não inicie "
-            "outra venda. Use a ação explícita de reconciliação para reenviar "
-            "somente o payload original com a mesma chave; nenhuma tentativa "
-            "automática será feita."
+            "outra venda. A reconciliação manual pode reenviar a venda usando a "
+            "chave e o payload originais; nenhuma tentativa automática será feita."
         )
 
     feedback = st.session_state.get("vendas_create_feedback")
     if feedback:
         if feedback["level"] == "error":
-            st.error(feedback["message"])
+            st.error(
+                mensagem_segura_para_usuario(
+                    feedback["message"],
+                    "Não foi possível concluir o registro. Revise os dados e tente novamente.",
+                )
+            )
         elif feedback["level"] == "warning":
-            st.warning(feedback["message"])
+            st.warning(
+                mensagem_segura_para_usuario(
+                    feedback["message"],
+                    "O resultado ainda não foi confirmado. Confira a operação antes de tentar novamente.",
+                )
+            )
 
     if should_rerun:
         st.rerun()
@@ -5459,12 +5614,12 @@ def _render_formulario_venda(token, *, page_key, pending_key, clear_detail):
 def render_vendas():
     render_page_header(
         "Vendas",
-        "Consulte vendas reais registradas no Xano.",
+        "Consulte e registre as vendas do seu negócio.",
     )
     token = st.session_state.get("auth_token")
     created_sale = st.session_state.pop("vendas_create_success", None)
     if st.session_state.pop("vendas_create_toast_pending", False):
-        show_toast("Venda registrada com confirmação do Xano.")
+        show_toast("Venda registrada com sucesso.")
     if created_sale:
         current_channel = st.session_state.get("vendas_list_filter_channel")
         sale = created_sale.get("sale")
@@ -5503,10 +5658,7 @@ def render_vendas():
                 "Canal (obrigatório para consultar)",
                 key="vendas_list_filter_channel",
                 placeholder="Informe o canal de venda",
-                help=(
-                    "O Xano exige sales_channel na consulta. "
-                    "Informe o canal usado na venda."
-                ),
+                help="Informe o canal usado nas vendas que deseja consultar.",
             )
         with filtros[1]:
             st.text_input(
@@ -5524,15 +5676,15 @@ def render_vendas():
         datas = st.columns(2)
         with datas[0]:
             st.text_input(
-                "Data inicial (timestamp)",
+                "Data inicial",
                 key="vendas_list_filter_start_date",
-                help="Informe o formato aceito pelo Xano; o valor será enviado sem conversão.",
+                help="Opcional. Use o mesmo formato de data dos registros.",
             )
         with datas[1]:
             st.text_input(
-                "Data final (timestamp)",
+                "Data final",
                 key="vendas_list_filter_end_date",
-                help="Informe o formato aceito pelo Xano; o valor será enviado sem conversão.",
+                help="Opcional. Use o mesmo formato de data dos registros.",
             )
         st.number_input(
             "Registros por página",
@@ -5595,7 +5747,7 @@ def render_vendas():
 
             try:
                 with data_skeleton("table"), st.spinner(
-                    "Consultando vendas no Xano..."
+                    "Carregando vendas..."
                 ):
                     response = listar_vendas(token, **params)
                 metadados_obrigatorios = {
@@ -5677,11 +5829,21 @@ def render_vendas():
     if not token:
         st.warning("Sua sessão expirou. Entre novamente para consultar vendas.")
     elif result is None:
-        st.info("Consultando vendas no Xano...")
+        st.info("Carregando vendas...")
     elif result["state"] == "validation":
-        st.info(result["message"])
+        st.info(
+            mensagem_segura_para_usuario(
+                result["message"],
+                "Revise os filtros e tente novamente.",
+            )
+        )
     elif result["state"] == "error":
-        st.error(result["message"])
+        st.error(
+            mensagem_segura_para_usuario(
+                result["message"],
+                "Não foi possível carregar as vendas. Tente novamente.",
+            )
+        )
     else:
         response = result["response"]
         rows = response["items"]
@@ -5800,7 +5962,7 @@ def render_vendas():
                         elif status_code == 404:
                             prefix = (
                                 "A venda selecionada não foi encontrada no "
-                                "Xano."
+                                "sistema."
                             )
                         else:
                             prefix = ""
@@ -5855,7 +6017,12 @@ def render_vendas():
                         detail_result["response"]
                     )
                 else:
-                    st.error(detail_result["message"])
+                    st.error(
+                        mensagem_segura_para_usuario(
+                            detail_result["message"],
+                            "Não foi possível carregar os detalhes da venda. Tente novamente.",
+                        )
+                    )
                 if st.button("Fechar detalhes", key="vendas_detail_close"):
                     clear_venda_detail()
         else:
@@ -5865,8 +6032,8 @@ def render_vendas():
             )
 
     if created_sale:
-        st.success("Venda registrada com confirmação do Xano.")
-        st.markdown("#### Resumo financeiro retornado pelo Xano")
+        st.success("Venda registrada com sucesso.")
+        st.markdown("#### Resumo financeiro")
         render_dataframe(
             pd.DataFrame([created_sale["financial_summary"]]),
             width="stretch",
@@ -5900,14 +6067,24 @@ def render_fornecedores():
     if feedback_formulario:
         nivel, mensagem = feedback_formulario
         if nivel == "inconclusive":
-            st.warning(mensagem)
+            st.warning(
+                mensagem_segura_para_usuario(
+                    mensagem,
+                    "O resultado ainda não foi confirmado. Atualize a listagem antes de tentar novamente.",
+                )
+            )
         else:
-            st.error(mensagem)
+            st.error(
+                mensagem_segura_para_usuario(
+                    mensagem,
+                    "Não foi possível concluir a solicitação. Revise os dados e tente novamente.",
+                )
+            )
     if st.session_state.pop("fornecedor_toast_pending", False):
-        show_toast("Fornecedor salvo com confirmação do Xano.")
+        show_toast("Fornecedor salvo com sucesso.")
     render_page_header(
         "Fornecedores",
-        "Consulte e mantenha os fornecedores no Xano.",
+        "Consulte e mantenha os dados dos fornecedores.",
         show_actions=False,
     )
     with st.form("form_busca_fornecedores_xano"):
@@ -5919,8 +6096,8 @@ def render_fornecedores():
         status = st.text_input(
             "Status",
             value="ativo",
-            placeholder="Valor aceito pelo Xano (opcional)",
-            help="A consulta padrão lista fornecedores ativos; altere para outro status aceito pelo Xano se necessário.",
+            placeholder="Status (opcional)",
+            help="A consulta mostra fornecedores ativos; altere a situação se necessário.",
             key="busca_fornecedores_status",
         )
         consultar = st.form_submit_button(
@@ -5969,9 +6146,14 @@ def render_fornecedores():
 
     resultado = st.session_state.get("consulta_fornecedores_resultado")
     if resultado is None:
-        st.info("Execute a consulta para carregar os fornecedores do Xano.")
+        st.info("Consulte para carregar os fornecedores.")
     elif resultado["state"] == "error":
-        st.error(resultado["error"])
+        st.error(
+            mensagem_segura_para_usuario(
+                resultado["error"],
+                "Não foi possível carregar os fornecedores. Tente novamente.",
+            )
+        )
     elif not resultado["suppliers"]:
         st.info("Nenhum fornecedor encontrado.")
     else:
@@ -5986,7 +6168,7 @@ def render_fornecedores():
             }
             for supplier in resultado["suppliers"]
         ]
-        st.caption(f"{len(rows)} fornecedor(es) retornado(s) pelo Xano.")
+        st.caption(f"{len(rows)} fornecedor(es) encontrado(s).")
         render_dataframe(
             pd.DataFrame(rows),
             width="stretch",
@@ -6030,7 +6212,7 @@ def render_fornecedores():
                 )
                 if state == "success":
                     st.session_state["mensagem_sucesso_fornecedores"] = (
-                        "Fornecedor cadastrado com confirmação do Xano."
+                        "Fornecedor cadastrado com sucesso."
                     )
                     st.session_state["recarregar_listagem_fornecedores"] = True
                     st.session_state["fornecedor_toast_pending"] = True
@@ -6095,7 +6277,12 @@ def render_fornecedores():
         ):
             supplier_detail = None
         if st.session_state.get("fornecedor_detalhe_erro"):
-            st.error(st.session_state.pop("fornecedor_detalhe_erro"))
+            st.error(
+                mensagem_segura_para_usuario(
+                    st.session_state.pop("fornecedor_detalhe_erro"),
+                    "Não foi possível carregar os detalhes do fornecedor. Tente novamente.",
+                )
+            )
 
         if supplier_detail:
             st.subheader("Detalhe do fornecedor")
@@ -6213,7 +6400,7 @@ def render_fornecedores():
                             st.session_state["fornecedor_detalhe_xano"] = record
                             st.session_state[
                                 "mensagem_sucesso_fornecedores"
-                            ] = "Fornecedor atualizado com confirmação do Xano."
+                            ] = "Fornecedor atualizado com sucesso."
                             st.session_state[
                                 "recarregar_listagem_fornecedores"
                             ] = True
@@ -6252,7 +6439,7 @@ def render_fornecedores():
                         st.session_state["fornecedor_detalhe_xano"] = record
                         st.session_state[
                             "mensagem_sucesso_fornecedores"
-                        ] = "Fornecedor inativado com confirmação do Xano."
+                        ] = "Fornecedor inativado com sucesso."
                         st.session_state[
                             "recarregar_listagem_fornecedores"
                         ] = True
@@ -6277,7 +6464,7 @@ def render_fornecedores():
 def render_relatorios():
     render_page_header(
         "Relatórios",
-        "Relatórios operacionais e financeiros obtidos do Xano.",
+        "Relatórios operacionais e financeiros do seu negócio.",
         show_actions=False,
     )
     token = st.session_state.get("auth_token")
@@ -6312,7 +6499,7 @@ def render_relatorios():
                 "Canal de venda",
                 key="reports_sales_channel",
                 disabled=report_type == "Estoque",
-                help="Obrigatório para relatórios de vendas; GET /sale exige sales_channel.",
+                help="Informe o canal usado nas vendas que deseja incluir.",
             )
         generate = st.form_submit_button(
             "Gerar / atualizar relatório",
@@ -6328,7 +6515,7 @@ def render_relatorios():
     if generate:
         if report_type == "Estoque":
             with data_skeleton("cards", 4), st.spinner(
-                "Consultando saldo atual no Xano..."
+                "Carregando o saldo atual..."
             ):
                 stock_state, products, error = _consultar_saldo_estoque(token)
             result = {
@@ -6338,7 +6525,7 @@ def render_relatorios():
             }
         else:
             with data_skeleton("table"), st.spinner(
-                "Consultando vendas e detalhes financeiros no Xano..."
+                "Carregando vendas e detalhes financeiros..."
             ):
                 result = _vendas_com_detalhes_financeiros(
                     token,
@@ -6353,7 +6540,7 @@ def render_relatorios():
 
     cached_report = st.session_state.get(_REPORT_RESULT_KEY)
     if cached_report is None:
-        st.info("Selecione os filtros e gere o relatório para consultar o Xano.")
+        st.info("Selecione os filtros e gere o relatório.")
         return
     if cached_report.get("filters") != filters:
         st.info("Os filtros foram alterados. Gere o relatório para atualizar os dados.")
@@ -6361,12 +6548,19 @@ def render_relatorios():
 
     result = cached_report["result"]
     if result["state"] == "validation":
-        st.info(result["message"])
+        st.info(
+            mensagem_segura_para_usuario(
+                result["message"],
+                "Revise os filtros e tente novamente.",
+            )
+        )
         return
     if result["state"] != "success":
         st.error(
-            result.get("message")
-            or "Não foi possível consultar os dados no Xano."
+            mensagem_segura_para_usuario(
+                result.get("message"),
+                "Não foi possível gerar o relatório. Tente novamente.",
+            )
         )
         st.info("Revise os filtros ou gere o relatório novamente.")
         return
@@ -6374,7 +6568,7 @@ def render_relatorios():
     if report_type == "Estoque":
         st.caption(
             "Este relatório mostra o saldo atual dos produtos ativos. "
-            "O endpoint disponível não fornece posição histórica por período."
+            "Este relatório mostra o saldo atual, não o histórico por período."
         )
         table, _ = _render_resumo_estoque_analytics(result["products"])
         if not table.empty:
@@ -6638,7 +6832,7 @@ def _processar_cadastro_usuario(form_version, name, email, password, role):
         else:
             _definir_feedback_usuario(
                 "success",
-                "Usuário cadastrado com confirmação do Xano.",
+                "Usuário cadastrado com sucesso.",
             )
             state[_USUARIOS_REFRESH_PENDENTE_KEY] = True
             state[_USUARIOS_EXIGE_REFRESH_KEY] = False
@@ -6654,11 +6848,21 @@ def _exibir_feedback_usuario(feedback):
     message = feedback.get("message", "")
     if level == "success":
         st.success(message)
-        show_toast("Usuário cadastrado com confirmação do Xano.")
+        show_toast("Usuário cadastrado com sucesso.")
     elif level == "warning":
-        st.warning(message)
+        st.warning(
+            mensagem_segura_para_usuario(
+                message,
+                "O resultado ainda não foi confirmado. Atualize a listagem antes de tentar novamente.",
+            )
+        )
     else:
-        st.error(message)
+        st.error(
+            mensagem_segura_para_usuario(
+                message,
+                "Não foi possível concluir o cadastro. Revise os dados e tente novamente.",
+            )
+        )
 
 
 def render_usuarios():
@@ -6719,12 +6923,12 @@ def render_usuarios():
                 hide_index=True,
             )
         else:
-            st.info("Nenhum usuário foi retornado pelo Xano.")
+            st.info("Nenhum usuário foi encontrado.")
     else:
         st.error(
-            list_result.get(
-                "message",
-                "Não foi possível consultar os usuários no Xano.",
+            mensagem_segura_para_usuario(
+                list_result.get("message"),
+                "Não foi possível carregar os usuários. Tente novamente.",
             )
         )
 
@@ -6735,7 +6939,7 @@ def render_usuarios():
     if requires_refresh:
         st.warning(
             "Antes de uma nova tentativa, atualize a listagem para verificar "
-            "se o Xano já criou o usuário."
+            "se o usuário já foi cadastrado."
         )
 
     st.subheader("Cadastrar usuário")

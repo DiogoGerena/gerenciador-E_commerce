@@ -50,6 +50,84 @@ class ConfirmationDialogTests(unittest.TestCase):
 
 
 class ThemeRenderingTests(unittest.TestCase):
+    def test_alerts_use_contrasting_type_colors(self):
+        for color in (
+            "#14532D",
+            "#1E3A8A",
+            "#713F12",
+            "#7F1D1D",
+            "#F0FDF4",
+            "#EFF6FF",
+            "#FFFBEB",
+            "#FEF2F2",
+        ):
+            self.assertIn(color, erp_ui.CSS)
+        self.assertIn("color: currentColor !important", erp_ui.CSS)
+        self.assertIn("overflow-wrap: anywhere", erp_ui.CSS)
+
+    def test_codbar_accents_style_metric_cards_categories_and_active_navigation(self):
+        for color in (
+            "--cb-blue: #557B95",
+            "--cb-blue-soft: #EDF4F8",
+            "--cb-teal: #458B7A",
+            "--cb-teal-soft: #EDF6F3",
+            "--cb-purple: #7B6A9E",
+            (
+                "background: linear-gradient(180deg, "
+                "var(--cb-purple-soft), var(--cb-surface) 72%)"
+            ),
+            "box-shadow: inset 0 3px 0 var(--cb-yellow-strong)",
+            '[data-testid="stMultiSelect"] [data-baseweb="tag"]',
+            "box-shadow: inset 4px 0 0 #9B780E",
+        ):
+            self.assertIn(color, erp_ui.CSS)
+
+    def test_user_message_hides_technical_details_but_keeps_clear_copy(self):
+        fallback = "Não foi possível concluir a solicitação. Tente novamente."
+        self.assertEqual(
+            erp_ui.mensagem_segura_para_usuario(
+                "HTTP 400: Missing param: notes · POST /sale",
+                fallback,
+            ),
+            fallback,
+        )
+        self.assertEqual(
+            erp_ui.mensagem_segura_para_usuario(
+                "Sua sessão expirou. Entre novamente.",
+                fallback,
+            ),
+            "Sua sessão expirou. Entre novamente.",
+        )
+        self.assertEqual(
+            erp_ui.mensagem_segura_para_usuario(
+                "Este e-mail já está cadastrado. Requisição: POST /user · HTTP: 400",
+                fallback,
+            ),
+            "Este e-mail já está cadastrado.",
+        )
+        self.assertEqual(
+            erp_ui.mensagem_segura_para_usuario(
+                "O Xano negou a permissão administrativa.",
+                fallback,
+            ),
+            "O sistema negou a permissão administrativa.",
+        )
+        self.assertEqual(
+            erp_ui.mensagem_segura_para_usuario(
+                "Requisição: POST /supplier · HTTP: 400 · "
+                "Mensagem: Já existe um fornecedor cadastrado com este CNPJ.",
+                fallback,
+            ),
+            "Já existe um fornecedor cadastrado com este CNPJ.",
+        )
+        self.assertEqual(
+            erp_ui.mensagem_segura_para_usuario(
+                '{"error": "details"}',
+                fallback,
+            ),
+            fallback,
+        )
+
     def test_tables_and_scroll_effects_use_light_accessible_styles(self):
         self.assertIn('[data-testid="stDataFrame"]', erp_ui.CSS)
         self.assertIn('[data-testid="stDataEditor"]', erp_ui.CSS)

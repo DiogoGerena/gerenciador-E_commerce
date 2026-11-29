@@ -720,6 +720,9 @@ class SalesCreateScreenTests(unittest.TestCase):
         )
         reconcile = app.button(key="vendas_create_reconcile_pending")
         self.assertFalse(reconcile.disabled)
+        self.assertIn("pode reenviar", reconcile.label.lower())
+        self.assertIn("chave", reconcile.label.lower())
+        self.assertIn("payload", reconcile.label.lower())
 
     def test_incomplete_response_is_inconclusive_and_does_not_refresh_list(self):
         incomplete = {"sale": {"id": 91}, "items": [], "costs": []}
@@ -1020,7 +1023,14 @@ class SalesCreateScreenTests(unittest.TestCase):
             self.assertTrue(app.button(key="vendas_create_submit").disabled)
             self.assertEqual(create_sale.call_count, 1)
             self.assertTrue(
-                any("associada a outro payload" in item.value for item in app.error)
+                any(
+                    "permanece bloqueado para evitar duplicidade" in item.value
+                    for item in app.error
+                )
+            )
+            self.assertNotIn(
+                str(original_payload),
+                " ".join(item.value for item in app.error),
             )
 
             app.text_input(

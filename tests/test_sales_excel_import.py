@@ -91,6 +91,9 @@ class SalesExcelParserTests(unittest.TestCase):
             self.assertEqual(workbook["Itens"].max_row, 1)
             self.assertEqual(workbook["Custos"].max_row, 1)
             self.assertIn("Obrigatório", workbook["Itens"]["E1"].comment.text)
+            date_instructions = workbook["Itens"]["C1"].comment.text
+            self.assertIn("Datas sem fuso são interpretadas como UTC", date_instructions)
+            self.assertIn("datas com fuso são convertidas para UTC", date_instructions)
             self.assertIsNotNone(workbook["Custos"]["C1"].comment)
             self.assertEqual(len(workbook["Custos"].data_validations.dataValidation), 1)
         finally:
@@ -487,12 +490,16 @@ class SalesExcelImportFlowTests(unittest.TestCase):
 
         self.assertEqual(app.exception, [])
         self.assertTrue(
-            any("consulta de duplicidade no Xano" in item.value for item in app.error)
+            any("consulta de duplicidade" in item.value for item in app.error)
         )
+        date_help = " ".join(item.value for item in app.caption)
+        self.assertIn("Datas sem fuso são interpretadas como UTC", date_help)
+        self.assertIn("datas com fuso são convertidas para UTC", date_help)
         displayed_errors = app.dataframe[0].value["Erro"].tolist()
         self.assertTrue(
-            any("Missing param: end_date" in message for message in displayed_errors)
+            any("Não foi possível validar este item" in message for message in displayed_errors)
         )
+        self.assertFalse(any("Missing param" in message for message in displayed_errors))
         list_sales.assert_called_once_with(
             self.TOKEN,
             sales_channel="Loja online",
@@ -702,6 +709,34 @@ class SalesExcelImportFlowTests(unittest.TestCase):
             original_snapshot,
         )
         self.assertEqual(state["sales"][0]["status"], "confirmed")
+
+    def test_pending_sale_reconciliation_button_discloses_possible_resend(self):
+        state, _list_sales, _content = self._prepare()
+        entry = state["sales"][0]
+        entry["status"] = "pending"
+        entry["idempotency_key"] = "original-key"
+        entry["payload_snapshot"] = {
+            **entry["payload"],
+            "idempotency_key": "original-key",
+        }
+        state["sales"][0]["message"] = "Resultado ainda não confirmado."
+        app = AppTest.from_string(
+            "import app.erp_modules as erp_modules\n"
+            "erp_modules._render_importacao_vendas_excel('session-token')"
+        )
+        app.session_state[erp_modules.VENDAS_EXCEL_SESSION_KEY] = state
+
+        with patch.object(erp_modules, "criar_venda") as create_sale:
+            app = app.run()
+
+        self.assertEqual(app.exception, [])
+        reconciliation_button = app.button(
+            key=f"vendas_excel_reconcile_{state['file_hash'][:12]}_1"
+        )
+        self.assertIn("pode reenviar", reconciliation_button.label.lower())
+        self.assertIn("chave", reconciliation_button.label.lower())
+        self.assertIn("payload", reconciliation_button.label.lower())
+        create_sale.assert_not_called()
 
     def test_confirmed_sale_is_not_sent_again(self):
         state, _list_sales, _content = self._prepare()

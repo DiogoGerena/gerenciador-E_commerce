@@ -252,9 +252,12 @@ class SalesListScreenTests(unittest.TestCase):
         self.assertEqual(len(app.dataframe), 0)
         self.assertTrue(
             any(
-                "ConnectionError" in message.value
+                "Não foi possível carregar as vendas" in message.value
                 for message in app.error
             )
+        )
+        self.assertFalse(
+            any("ConnectionError" in message.value for message in app.error)
         )
 
     def test_invalid_response_is_not_rendered_as_success(self):
