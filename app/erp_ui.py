@@ -2421,7 +2421,10 @@ def render_app_shell(page_title, user_label, page_renderer):
             ),
             (
                 "Análise",
-                [("Relatórios", ":material/analytics:")],
+                [
+                    ("Relatórios", ":material/analytics:"),
+                    ("Simulador de margem", ":material/query_stats:"),
+                ],
             ),
             (
                 "Acesso",

@@ -22,6 +22,9 @@ try:
         show_confirmation_dialog,
         show_toast,
     )
+    from app.margin_simulator_ui import (
+        render_margin_simulator as render_margin_simulator_page,
+    )
     from app.sale_dates import (
         format_sale_date,
         sale_date_from_unix_milliseconds,
@@ -74,6 +77,9 @@ except ModuleNotFoundError:  # pragma: no cover - compatibilidade com execução
         render_dataframe,
         show_confirmation_dialog,
         show_toast,
+    )
+    from margin_simulator_ui import (
+        render_margin_simulator as render_margin_simulator_page,
     )
     from sale_dates import (
         format_sale_date,
@@ -6994,6 +7000,7 @@ def render_module(page_name):
         "Vendas": render_vendas,
         "Fornecedores": render_fornecedores,
         "Relatórios": render_relatorios,
+        "Simulador de margem": render_margin_simulator_page,
         "Usuários e permissões": render_usuarios,
     }
     mapping.get(page_name, render_vision_geral)()
